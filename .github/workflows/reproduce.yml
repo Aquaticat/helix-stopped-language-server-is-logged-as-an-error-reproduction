@@ -1,0 +1,42 @@
+# A red job means the bug reproduced: only the step whose name starts with "Expected" fails.
+name: reproduce
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Helix and language server
+        env:
+          SHA256: 3f08e63ecd388fff657ad39722f88bb03dcf326f1f2da2700d99e1dc40ab2e8b
+        run: |
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/helix.tar.xz" https://github.com/helix-editor/helix/releases/download/25.07.1/helix-25.07.1-x86_64-linux.tar.xz
+          echo "$SHA256  $RUNNER_TEMP/helix.tar.xz" | sha256sum --check
+          tar --extract --file "$RUNNER_TEMP/helix.tar.xz" --directory "$RUNNER_TEMP"
+          npm ci
+          echo "$RUNNER_TEMP/helix-25.07.1-x86_64-linux" >> "$GITHUB_PATH"
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Open a file, stop its language server, print the log
+        run: |
+          hx --version
+          tmux new-session -d -s helix -x 120 -y 40 "hx --log $PWD/hx.log a.json"
+          sleep 5
+          tmux capture-pane -p -t helix | tail -3
+          tmux send-keys -t helix ':lsp-stop' Enter
+          sleep 5
+          tmux kill-server
+          cat hx.log
+
+      - name: Expected, the stop is not logged as an error
+        run: test -f hx.log && ! grep --fixed-strings 'err: <- StreamClosed' hx.log
