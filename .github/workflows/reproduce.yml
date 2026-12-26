@@ -39,4 +39,6 @@ jobs:
           cat hx.log
 
       - name: Expected, the stop is not logged as an error
-        run: test -f hx.log && ! grep --fixed-strings 'err: <- StreamClosed' hx.log
+        run: |
+          test -f hx.log
+          ! grep --fixed-strings 'err: <- StreamClosed' hx.log
